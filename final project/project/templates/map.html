@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+
+{% block title %}Village Flood Map{% endblock %}
+
+{% block content %}
+<div class="map-container">
+    <div class="page-header">
+        <h1><i class="fas fa-map"></i> Village Flood Map</h1>
+        <p>Monitoring river levels and village safety zones.</p>
+    </div>
+
+    <div class="map-wrapper">
+        <div id="map" class="map-canvas"></div>
+
+        <div class="map-controls">
+            <div class="control-panel">
+                <div class="control-section">
+                    <h3><i class="fas fa-layer-group"></i> Legend</h3>
+                    <div class="legend">
+                        <div class="legend-item">
+                            <span class="legend-color" style="background: #e67e22;"></span>
+                            <span>River / Dam (Upstream)</span>
+                        </div>
+                        <div class="legend-item">
+                            <span class="legend-color" style="background: #3498db;"></span>
+                            <span>Village Center</span>
+                        </div>
+                        <div class="legend-item">
+                            <span class="legend-color" style="background: #27ae60;"></span>
+                            <span>Safe Shelter</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="control-section">
+                    <h3><i class="fas fa-info-circle"></i> System Status</h3>
+                    <p id="mapStatus">Loading sensor data...</p>
+                    <div id="flow-display" style="margin-top: 10px; display: none;">
+                        <strong>Flow:</strong> <span id="flow-text">--</span>
+                        <div id="flow-arrow-container" style="font-size: 2rem; text-align: center; margin-top: 5px;">
+                            <i id="flow-arrow" class="fas fa-arrow-down"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    let map = null;
+    let flowMarker = null;
+
+    const VILLAGE_POS = [15.5057, 80.0493];
+    const RIVER_POS = [15.5157, 80.0550]; // Upstream
+    const SHELTER_POS = [15.5000, 80.0550];
+
+    document.addEventListener('DOMContentLoaded', function () {
+        initMap();
+        updateMapData();
+        setInterval(updateMapData, 5000);
+    });
+
+    function initMap() {
+        if (map) return;
+
+        map = L.map('map').setView(VILLAGE_POS, 14);
+
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '&copy; OpenStreetMap contributors'
+        }).addTo(map);
+
+        // Village Center
+        L.marker(VILLAGE_POS, {
+            icon: createIcon('blue')
+        }).addTo(map).bindPopup("<strong>Ongole Village Center</strong>");
+
+        // River / Dam
+        L.marker(RIVER_POS, {
+            icon: createIcon('orange')
+        }).addTo(map).bindPopup("<strong>River / Dam Station (Upstream)</strong>");
+
+        // Shelter
+        L.marker(SHELTER_POS, {
+            icon: createIcon('green')
+        }).addTo(map).bindPopup("<strong>Safe Shelter</strong>");
+    }
+
+    function createIcon(color) {
+        return L.icon({
+            iconUrl: `https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-${color}.png`,
+            shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png',
+            iconSize: [25, 41],
+            iconAnchor: [12, 41],
+            popupAnchor: [1, -34],
+            shadowSize: [41, 41]
+        });
+    }
+
+    function updateMapData() {
+        fetch('/api/system-status')
+            .then(res => res.json())
+            .then(data => {
+                if (data.error) return;
+
+                const statusEl = document.getElementById('mapStatus');
+                statusEl.innerHTML = `Alert: <strong>${data.situation}</strong><br>Last Updated: ${data.timestamp.split(' ')[1]}`;
+
+                const flowDisplay = document.getElementById('flow-display');
+                const flowText = document.getElementById('flow-text');
+                const flowArrow = document.getElementById('flow-arrow');
+
+                flowText.textContent = data.flow.toUpperCase();
+                flowDisplay.style.display = 'block';
+
+                if (data.flow === 'Towards Village') {
+                    flowArrow.className = 'fas fa-arrow-down';
+                    flowArrow.style.color = '#e74c3c';
+                    flowArrow.style.transform = 'rotate(20deg)'; // Angle towards village
+                } else if (data.flow === 'Local Water') {
+                    flowArrow.className = 'fas fa-arrow-up';
+                    flowArrow.style.color = '#3498db';
+                } else {
+                    flowArrow.className = 'fas fa-check-circle';
+                    flowArrow.style.color = '#27ae60';
+                }
+            })
+            .catch(err => console.error("Map update failed:", err));
+    }
+</script>
+{% endblock %}
